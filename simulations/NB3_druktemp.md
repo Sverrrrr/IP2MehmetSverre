@@ -221,10 +221,14 @@ Schrijf een functie die de temperatuur van het gas in onze simulatie bepaalt:
 ```
 
 ```python tags=["NB3_tempfun"]
+k = 1.38e-23
+
 def temperature(particles) -> float:
-    temp = 0.0 
-    ### YOUR CODE HERE ###
-    return temp
+    temp = 0.0
+    for p in particles:
+        temp += p.kin_energy  # 0.5 * p.m * np.dot(p.v, p.v)
+    temp = (temp / len(particles)) / k
+    return float(temp)
 ```
 
 <!-- #region tags=[] -->
@@ -241,16 +245,17 @@ Gebruik deze functie om een simulatie te maken waarin je de temperatuur als func
 particles = []
 temperatures = np.zeros(100, dtype=float)
 times = np.linspace(1, 100, 100)
-
 create_particles(particles)
 for i in range(100):
     take_time_step(particles)
+    temperatures[i]=temperature(particles)
     # vastleggen van temperatuur per tijdstap
     ### YOUR CODE HERE ###
 
 plt.figure()
 plt.xlabel('Time')
 plt.ylabel('Temperature')
+plt.plot(times,temperatures)
 # plotten van tijd tegen temperatuur
 ### YOUR CODE HERE ###
 plt.show()
@@ -265,6 +270,25 @@ In een vorige module heb je de vermenigvuldigingsfactoren en eenheden bij de con
 - Breid de berekening uit, zodat de eenheden kloppen bij het model dat we probeerden weer te geven.
 ```
 <!-- #endregion -->
+
+```python
+TIME_UNIT = 2.5e-12          # s per DT-eenheid
+MASS_UNIT = 4.65e-26         # kg (
+VEL_UNIT = 4e2               # m/s per V_0-eenheid
+ENERGY_UNIT = MASS_UNIT * (VEL_UNIT ** 2)  # J per simulatie-energie-eenheid
+
+# Tijd in seconden 
+times_s = times * DT * TIME_UNIT
+
+# Temperatuur in Kelvin 
+temperatures_K = temperatures * ENERGY_UNIT
+
+plt.figure()
+plt.plot(times_s, temperatures_K)
+plt.xlabel('Tijd (s)')
+plt.ylabel('Temperatuur (K)')
+plt.show()
+```
 
 ## Druk
 
@@ -347,7 +371,11 @@ particles = []
 pressures = np.zeros(100, dtype=float)
 times = np.linspace(1, 100, 100)
 
-### YOUR CODE HERE ###
+create_particles(particles)
+
+for i in range(100):
+    take_time_step(particles)
+    pressures[i] = pressure
 
 plt.figure()
 plt.xlabel('Time [step]')
@@ -356,7 +384,7 @@ plt.ylabel('Pressure [a.u.]')
 plt.plot(times, pressures, '-r')
 
 plt.show()
-
+#omdat het maar een kleine hoeveelheid deeltjes in de simulatie zijn zijn de botsingen niet op elke tijdstip aanwezig, dit zorgt dus voor de discrete random botsingen.
 ```
 
 <!-- #region tags=[] -->
@@ -377,7 +405,30 @@ Zet je initiële waarden weer terug.
 
 ```python tags=[]
 ### YOUR CODE HERE ###
+#als je de oppervlakte dan ook niet mee vergroot verandert de druk ongewenst, inplaats van het nauwkeuriger meten van de druk.
+N_orig, BOX_orig = N, BOX_SIZE_0
+N = 400
+BOX_SIZE_0 = np.sqrt(10) * BOX_orig  # ≈ 31.62
 
+particles = []
+pressures = np.zeros(100, dtype=float)
+times = np.linspace(1, 100, 100)
+
+create_particles(particles)
+for i in range(100):
+    take_time_step(particles)
+    pressures[i] = pressure
+
+plt.figure()
+plt.xlabel('Time [step]')
+plt.ylabel('Pressure [a.u.]')
+plt.plot(times, pressures, '-r')
+plt.show()
+```
+
+```python
+N = 40
+BOX_SIZE_0 = 10
 ```
 
 Een goedkoper alternatief bestaat uit het middelen van de druk over de tijd.
@@ -427,6 +478,28 @@ create_particles(particles)
 
 ### YOUR CODE HERE ###
 
+for i in range(500):
+    take_time_step(particles)
+    pressures[i] = pressure
+
+plt.figure()
+plt.xlabel('Time [step]')
+plt.ylabel('Pressure [a.u.]')
+
+plt.plot(times, pressures, '-r')
+
+plt.show()
+```
+
+```python
+mu=np.mean(pressures)
+m_0 = 4.65e-26      
+v_0 = 4e2          
+L_0 = 1e-9         
+t_0 = 2.5e-12       
+
+p = mu * (m_0 * v_0) / (L_0 * t_0)
+print(f"p = {p:.3e} N/m")
 ```
 
 Met de middeling kun je beter zien wat de gemiddelde waarde voor de druk in dit systeem is. Als dit voor jouw simulatie lastig is kan je de factor `alpha` aanpassen in de functie 'handle_walls`, zodat je over een langere periode het gemiddelde neemt. Hou daarbij wel rekening met de eis in [bovenstaande formule](int_norm)
@@ -437,7 +510,7 @@ We kunnen de gevonden druk nu wel uitdrukken in SI-eenheden met behulp van de vo
 ```
 
 ```{solution} ex-druktemp-7
-### YOUR CODE HERE ###
+Dit verschil komt doordat de simulatie 2D is en niet 3D, waardoor de druk wordt uitgedrukt in kracht per lengte (N/m) in plaats van kracht per oppervlakte (N/m² of bar). Daarnaast is N = 40 een vereenvoudigde aanname met een niet-accurate dichtheid en molecuulvolume ten opzichte van de echte 3D-situatie in een fietsband bij 10 bar.
 ```
 
 
@@ -449,7 +522,7 @@ Leg op basis van de vormen die je ziet en de bijbehorende wiskunde uit dat dit e
 ```
 
 ```{solution} ex-druktemp-8
-### YOUR CODE HERE ###
+De naam is logisch omdat de berekening bij elke stap meeschuift met de nieuwste meting en de vorige uitkomst (voortschrijdend), oudere botsingspieken door herhaald invullen met steeds kleinere machten uitdempen (exponentieel), en de gewichten samen op 1 uitkomen zodat de gemiddelde druk niet verschuift (gemiddelde).
 ```
 
 
@@ -480,6 +553,24 @@ Controleer of je uitkomst overeenkomt met de theorie en verifieer hiermee de cod
 
 ```python
 ### YOUR CODE HERE ###
+
+p_sim = np.mean(pressures)
+
+mass_val = 1.0
+area = BOX_SIZE_0 ** 2
+
+# Gemiddelde kwadraatsnelheid <v^2> uit de huidige deeltjes
+v_sq = np.array([p.v[0]**2 + p.v[1]**2 for p in particles], dtype=float)
+mean_v_sq = np.mean(v_sq)
+
+p_theory = (mass_val * N / area) * (mean_v_sq / 2.0)
+
+# 3. Vergelijking 
+rel_diff = (p_sim - p_theory) / p_theory * 100
+print(f"p_sim    = {p_sim:.4f}")
+print(f"p_theory = {p_theory:.4f}")
+print(f"Verschil = {rel_diff:+.1f}%")
+#verschil is er maar niet zeer groot, dit kan komen door middeling over te weinig stappen of/en ruis.
 ```
 
 In [de formule voor de tweedimensionale druk](2d_pressure) kan je de structuur van de ideale gaswet herkennen. 
@@ -493,7 +584,7 @@ Herleid dezelfde formule af voor het driedimensionale geval. Laat zien welke rel
 
 ```{solution} ex-druktemp9b
 Geef hier de relatie tussen de constanten...
-### YOUR CODE HERE ###
+In 3D geldt P = (1/3) * (N/V) * m * <v^2>. Met de equipartitiestelling is (1/2) * m * <v^2> = (3/2) * k_B * T, waardoor P*V = N * k_B * T = n * R * T. De relatie tussen de constanten is dus R = N_A * k_B (met N = n * N_A) en de koppeling tussen mechanische energie en temperatuur loopt via k_B.
 ```
 
 
@@ -519,7 +610,7 @@ Je ziet dat de druk een statistisch bepaalde grootheid is die met de tijd variee
 ```
 
 ```python
-### YOUR CODE HERE ###
+
 ```
 
 ```python

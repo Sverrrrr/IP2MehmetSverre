@@ -165,6 +165,12 @@ Maak een alternatieve vorm van de functie `create_particles` die alle deeltjes e
 def create_uniform_particles(particles):
     """ Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid in lijst """
     particles.clear()
+    for i in range(N):
+       vx = 0
+       vy = np.random.choice([-1,1])*V_0 #kan alleen verticaal bewegen
+       pos = np.random.uniform(-BOX_SIZE_0/2 + RADIUS, BOX_SIZE_0/2 - RADIUS, 2)
+       particles.append(ParticleClass(m=1.0, v=[vx, vy], r=pos, R=RADIUS))
+    
     ### YOUR CODE HERE ###
 ```
 
@@ -176,11 +182,34 @@ Creëer `N` deeltjes met deze functie en plot hiervan de kinetische energie in d
 
 ```python tags=["NB4_numsteps"]
 # Jouw antwoord
+def calculate_num_steps():
+    """Aantal tijdstappen om 2x de lengte van het volume af te leggen."""
+    distance = 2 * BOX_SIZE_0
+    total_time = distance / V_0
+    return int(np.ceil(total_time / DT)) #afronden naar boven en omzetten naar een integer anders werkt het niet in de lus
 
-#def calculate_num_steps():
-#    return ...
 
-### YOUR CODE HERE ###
+particles = []
+create_uniform_particles(particles)
+
+num_steps = calculate_num_steps()
+times = np.arange(num_steps) * DT
+ek_x = np.zeros(num_steps)
+ek_y = np.zeros(num_steps)
+
+for step in range(num_steps):
+    ek_x[step] = sum(0.5 * p.m * p.v[0]**2 for p in particles)
+    ek_y[step] = sum(0.5 * p.m * p.v[1]**2 for p in particles) #berekenen kinetische energie
+    take_time_step(particles)
+
+plt.figure()
+plt.plot(times, ek_x, label=r'$E_{k,x}$')
+plt.plot(times, ek_y, label=r'$E_{k,y}$')
+plt.xlabel('tijd $t$')
+plt.ylabel('kinetische energie')
+plt.legend()
+plt.show()
+
 ```
 
 <!-- #region tags=[] -->
@@ -354,9 +383,6 @@ particles = []
 num_bins = 20
 tot_counts = np.zeros(num_bins, dtype=float)
 
-plt.figure()
-plt.xlabel('Speed')
-plt.ylabel('Count')
 
 create_uniform_particles(particles)
 
@@ -367,11 +393,43 @@ for i in range(5000):
         partial_counts, bins = np.histogram(speeds, bins=num_bins, density='True', range=[0,3*V_0])
         tot_counts += partial_counts
 
-norm_counts = tot_counts / 20
+norm_counts = tot_counts / 20 #gemiddelde histogram
+bin_centers = 0.5 * (bins[:-1] + bins[1:]) #hoeveel vakjes
 
-def maxwell2d(v,a):
+def maxwell2d(v,a): #defineren van formule met a = m / (kT)
+    return a * v * np.exp(-0.5 * a * v**2)
 ### YOUR CODE HERE ###
+p0 = [1.0 / (V_0**2)] #schatting
+popt, pcov = curve_fit(maxwell2d, bin_centers, norm_counts, p0=p0)
+
+a_fit = popt[0] #value
+a_err = np.sqrt(np.diag(pcov))[0] #onzekerheid
+
+m = particles[0].m
+kT_over_m = m / a_fit
+kT_over_m_err = m * a_err / (a_fit**2) #omwerken a naar kt/m en onzekerheid
+
+print(f"a = {a_fit:.4f} ± {a_err:.4f}")
+print(f"kT / m = {kT_over_m:.4f} ± {kT_over_m_err:.4f}")
+
+v_grid = np.linspace(0, 3 * V_0, 300)
+plt.figure()
+plt.stairs(norm_counts, bins, fill=True, alpha=0.6, label='Simulatie (genormaliseerd)')
+plt.plot(v_grid, maxwell2d(v_grid, a_fit), 'r-', lw=2, label=f'2D Maxwell-Boltzmann fit (kT/m = {kT_over_m:.3f})')
+plt.xlabel('Speed $v$')
+plt.ylabel('Probability density')
+plt.legend()
+plt.show()
 ```
+
+Op basis van de gekozen constanten (V_0 = 1, m = 1.0, elastische botsingen) is de totale kinetische energie behouden en geldt in 2D $\langle E_k \rangle = \frac{1}{2}mV_0^2 = kT$. De verwachte dimensieloze temperatuur is dus:
+
+$$
+\frac{kT}{m} = \frac{1}{2}V_0^2 = 0.50
+$$
+
+De temperatuur uit de 2D Maxwell-Boltzmann-fit komt in de buurt van 0.50, wat bevestigt dat de simulatie naar een thermisch evenwicht convergeert dat bij de beginsituatie past. Eventuele kleine afwijkingen ten opzichte van 0.50 zijn grotendeels te verklaren door eindige statistiek (N = 40 deeltjes en een beperkt aantal meetmomenten), de keuze van range=[0, 3*V_0] en num_bins, en eventueel het meenemen van de nog niet-geëquilibreerde startmeting (i = 0).
+
 
 ```{exercise}
 :label: ex-boltzmann-4
